@@ -1,0 +1,89 @@
+<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#0B2545">
+<link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon-192.png"><title>MMSR Clinic Audit</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,sans-serif;background:#F1F4FA;color:#0F172A}
+header{background:linear-gradient(135deg,#0B2545,#24647F 45%,#5B3F9E 90%);color:#fff;padding:14px;font-weight:700;position:sticky;top:0;z-index:2}
+main{padding:12px;max-width:720px;margin:auto}.c{background:#fff;border:1px solid #CBD5E1;border-radius:12px;padding:12px;margin-bottom:10px}
+button,.b,input,textarea,select{font:inherit;font-size:16px;border-radius:8px;border:1px solid #94A3B8;padding:10px;background:#fff}
+input,textarea,select{width:100%;margin:3px 0 8px}button,.b{cursor:pointer;display:inline-block;margin:3px 0}
+.p{background:#0B2545;color:#fff;border:0}.s{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;direction:ltr}
+.s .on2{background:#16A34A;color:#fff}.s .on1{background:#EA580C;color:#fff}.s .on0{background:#DC2626;color:#fff}.s .onNA{background:#64748B;color:#fff}
+.en{direction:ltr;text-align:left}.th{position:relative;display:inline-block;margin:4px}.th img{width:80px;height:80px;object-fit:cover;border-radius:8px}
+.th button{position:absolute;top:0;left:0;background:#DC2626;color:#fff;padding:2px 8px}#print{display:none}
+@media print{@page{size:letter landscape;margin:9mm}header,main{display:none}body{background:#fff}#print{display:block;direction:ltr;font:9pt Arial;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.pg{break-after:page}.pg:last-child{break-after:auto}table{width:100%;border-collapse:collapse;table-layout:fixed}td,th{border:1px solid #94A3B8;padding:4px;vertical-align:middle;overflow-wrap:anywhere}th{background:#E3EAF4}
+tr{break-inside:avoid}tr.it{height:40mm}td img{max-width:100%;max-height:36mm}.many img{max-width:32%}h2,h3{color:#0B2545;margin:4px 0 8px}.logo{height:30mm}}
+</style></head><body>
+<header id="top">MMSR Clinic Audit</header><main id="app"></main><div id="print"></div>
+<script>
+'use strict';
+let db,DATA,V,STD,saveT;
+const $=s=>document.querySelector(s),app=$('#app');
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const req=r=>new Promise((ok,no)=>{r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
+const st=(n,m)=>db.transaction(n,m||'readonly').objectStore(n);
+const put=(n,v,k)=>req(st(n,'readwrite').put(v,k));
+const FIELDS=[['date','Date of visit','date'],['company','Company'],['clinic','Clinic'],['location','Clinic location'],['type','Clinic Type'],['start','Clinic start date'],['contract','CLINIC CONTRACT'],['auditor','Auditor'],['nurse','Nurse / Physician name & contact'],['proponent','Proponent Safety Advisor / Contact details'],['contractor','Contractor Company Safety Advisor / Contact details'],['camp','Work site / Camp Population'],['census','Daily census (approx)'],['referral','Contracted DF for Referral & Transfers'],['remarks','OTHER INFORMATION / REMARKS']];
+const save=()=>{V.updated=new Date().toISOString();return put('visits',V).catch(()=>alert('فشل الحفظ. مساحة الموبايل ممكن تكون ممتلئة.'))};
+const later=()=>{clearTimeout(saveT);saveT=setTimeout(save,300)};
+const ans=id=>V.ans[id]||(V.ans[id]={score:'',evidence:'',comments:'',photos:[]});
+function calc(items){let s=0,m=0,done=0;for(const i of items){const a=V.ans[i.id];if(!a||!a.score)continue;done++;if(a.score!=='NA'){s+=+a.score;m+=2}}return{s,m,done,n:items.length,pct:m?(s/m*100).toFixed(1)+'%':'-'}}
+const inStd=n=>DATA.items.filter(i=>i.std==n);
+const stds=()=>[...new Set(DATA.items.map(i=>i.std))];
+
+async function home(){V=null;const list=DATA?await req(st('visits').getAll()):[];
+app.innerHTML=(DATA?'<button class="p" id="new">زيارة جديدة</button>':'<div class="c">ابدأ بتحميل ملف البنود items.json (مرة واحدة بس).</div>')+
+list.reverse().map(v=>`<div class="c"><b>${esc(v.info.clinic||'بدون اسم')}</b> ${esc(v.info.company)}<br>${esc(v.info.date)}<br><button data-open="${v.id}">فتح</button> <button data-del="${v.id}">حذف</button></div>`).join('')+
+`<div class="c"><label>ملف البنود items.json<input type="file" id="imp" accept=".json"></label><button id="bk">نسخة احتياطية</button><br><label>استرجاع نسخة احتياطية<input type="file" id="res" accept=".json"></label></div>`}
+
+function visit(){STD=null;const c=calc(DATA.items);
+app.innerHTML=`<button data-go="home">رجوع</button><div class="c">${c.done} من ${c.n} بند، النسبة ${c.pct}</div>
+<details class="c" ${V.info.clinic?'':'open'}><summary>بيانات الزيارة</summary>${FIELDS.map(([k,l,t])=>`<label class="en" style="display:block">${l}<input data-info="${k}" type="${t||'text'}" value="${esc(V.info[k])}"></label>`).join('')}</details>
+${stds().map(n=>{const x=calc(inStd(n));return`<button style="width:100%" class="en" data-std="${n}">Standard ${n}: ${esc(inStd(n)[0].title)}<br>${x.done}/${x.n} (${x.pct})</button>`}).join('')}
+<button class="p" id="pdf" style="width:100%">تقرير PDF</button>`;scrollTo(0,0)}
+
+const thumbs=(id,a)=>a.photos.map((p,n)=>`<span class="th"><img src="${p}"><button data-rm="${id}" data-n="${n}">×</button></span>`).join('')+(a.photos.length<3?`<br><label class="b">إضافة صورة<input type="file" accept="image/*" data-ph="${id}" hidden></label>`:'');
+function standard(n){STD=n;app.innerHTML='<button data-go="visit">رجوع</button>'+inStd(n).map(i=>{const a=ans(i.id);return`<div class="c"><div class="en"><b>${i.id}</b> ${esc(i.text)}</div><div class="s" data-id="${i.id}">${['2','1','0','NA'].map(s=>`<button data-s="${s}" class="${a.score===s?'on'+s:''}">${s}</button>`).join('')}</div>
+<input placeholder="Evidence" data-t="evidence" data-id="${i.id}" value="${esc(a.evidence)}"><input placeholder="Comments" data-t="comments" data-id="${i.id}" value="${esc(a.comments)}"><div id="ph-${i.id.replace('.','_')}">${thumbs(i.id,a)}</div></div>`}).join('')+'<button class="p" data-go="visit">تم</button>';scrollTo(0,0)}
+const redraw=id=>{document.getElementById('ph-'+id.replace('.','_')).innerHTML=thumbs(id,ans(id))};
+
+async function shrink(file){const url=URL.createObjectURL(file),im=new Image();im.src=url;await im.decode();const k=Math.min(1,1280/Math.max(im.width,im.height)),cv=document.createElement('canvas');cv.width=im.width*k;cv.height=im.height*k;cv.getContext('2d').drawImage(im,0,0,cv.width,cv.height);URL.revokeObjectURL(url);return cv.toDataURL('image/jpeg',.7)}
+
+async function report(){const c=calc(DATA.items),draft=c.done<c.n,I=V.info;
+const used=stds().filter(n=>!draft||calc(inStd(n)).done);
+const rate=draft?'DRAFT':c.m?[...DATA.ratings].sort((a,b)=>b[0]-a[0]).find(r=>c.s/c.m>=r[0])[1]:'-';
+const row=a=>'<tr>'+a.map(x=>`<td dir="auto">${esc(x)}</td>`).join('')+'</tr>';
+let h=`<div class="pg">${DATA.logo?`<img class="logo" src="${DATA.logo}">`:''}<h2>MINIMUM MEDICAL STANDARDS REQUIREMENTS (MMSR) AUDIT &amp; COMPLIANCE REVIEW REPORT</h2>${draft?'<h3 style="color:#B91C1C">DRAFT</h3>':''}<table>${row(['HCP name','Al Waseet Medical Complex'])}${FIELDS.map(([k,l])=>row([l,I[k]||''])).join('')}</table></div>
+<div class="pg"><h2>Summary: ${c.s} / ${c.m} (${c.pct}) ${esc(rate)}</h2><table><tr><th>Standard</th><th>Evaluated</th><th>Score</th><th>%</th></tr>${used.map(n=>{const x=calc(inStd(n));return row([n+'. '+inStd(n)[0].title,x.done+'/'+x.n,x.s+'/'+x.m,x.pct])}).join('')}</table></div>`;
+const cols='<colgroup><col style="width:6%"><col style="width:32%"><col style="width:6%"><col style="width:6%"><col style="width:30%"><col style="width:20%"></colgroup><tr><th>Code</th><th>Requirement</th><th>Score</th><th>F.UP</th><th>Evidence</th><th>Comments</th></tr>';
+for(const n of used){const it=inStd(n),x=calc(it);for(let k=0;k<it.length;k+=3)h+=`<div class="pg"><h3>Standard ${n}: ${esc(it[0].title)} (${x.s}/${x.m}, ${x.pct})</h3><table>${cols}${it.slice(k,k+3).map(i=>{const a=ans(i.id);return`<tr class="it"><td>${i.id}</td><td>${esc(i.text)}</td><td>2</td><td>${a.score}</td><td class="${a.photos.length>1?'many':''}">${a.photos.map(p=>`<img src="${p}">`).join('')}<div dir="auto">${esc(a.evidence)}</div></td><td dir="auto">${esc(a.comments)}</td></tr>`}).join('')}</table></div>`}
+const open=DATA.items.filter(i=>['0','1'].includes(V.ans[i.id]?.score));
+h+=`<div class="pg"><h2>Open Points</h2><table><tr><th>Item</th><th>Requirement</th><th>Score</th><th>Comments</th></tr>${open.map(i=>row([i.id,i.text,V.ans[i.id].score,V.ans[i.id].comments])).join('')}</table><h3>Signatures</h3><table>${row(['Auditor: '+(I.auditor||''),'Site Nurse: '+(I.nurse||''),'Safety Officer:'])}<tr style="height:25mm"><td></td><td></td><td></td></tr></table></div>`;
+$('#print').innerHTML=h;document.title=`MMSR_${I.clinic||'audit'}_${I.date}${draft?'_DRAFT':''}`;
+await Promise.all([...document.querySelectorAll('#print img')].map(i=>i.decode().catch(()=>{})));print()}
+
+app.onclick=async e=>{const t=e.target,d=t.dataset,b=t.closest('[data-std]');
+if(t.id==='new'){V={id:Date.now(),info:{date:new Date().toLocaleDateString('en-CA')},ans:{}};await save();visit()}
+else if(d.open){V=await req(st('visits').get(+d.open));visit()}
+else if(d.del){if(confirm('حذف الزيارة وصورها نهائياً؟')){await req(st('visits','readwrite').delete(+d.del));home()}}
+else if(d.go){await save();d.go==='home'?home():visit()}
+else if(b)standard(b.dataset.std);
+else if(d.s){const id=t.parentNode.dataset.id;ans(id).score=d.s;[...t.parentNode.children].forEach(x=>x.className=x===t?'on'+d.s:'');save()}
+else if(d.rm){if(confirm('حذف الصورة؟')){ans(d.rm).photos.splice(+d.n,1);await save();redraw(d.rm)}}
+else if(t.id==='pdf')report();
+else if(t.id==='bk'){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(await req(st('visits').getAll()))],{type:'application/json'}));a.download='MMSR_backup_'+new Date().toLocaleDateString('en-CA')+'.json';a.click()}};
+app.oninput=e=>{const d=e.target.dataset;if(d.info){V.info[d.info]=e.target.value;later()}else if(d.t){ans(d.id)[d.t]=e.target.value;later()}};
+app.onchange=async e=>{const t=e.target,f=t.files&&t.files[0];if(!f)return;
+try{if(t.dataset.ph){const id=t.dataset.ph,v=V,p=await shrink(f);ans(id).photos.push(p);if(v===V){await save();redraw(id)}}
+else if(t.id==='imp'){const j=JSON.parse(await f.text());if(!j.items?.length)throw 0;await put('meta',j,'data');DATA=j;home()}
+else if(t.id==='res'){for(const v of JSON.parse(await f.text()))if(v.id&&v.info&&!await req(st('visits').get(v.id)))await put('visits',v);home()}}
+catch(x){alert('تعذر قراءة الملف أو الصورة.')}};
+
+const o=indexedDB.open('mmsr',1);
+o.onupgradeneeded=()=>{o.result.createObjectStore('visits',{keyPath:'id'});o.result.createObjectStore('meta')};
+o.onsuccess=async()=>{db=o.result;DATA=await req(st('meta').get('data'));home()};
+o.onerror=()=>app.textContent='المتصفح مش سامح بالتخزين. افتح من Chrome أو Safari العادي.';
+navigator.storage?.persist?.();
+if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').then(()=>navigator.serviceWorker.ready).then(()=>$('#top').textContent='MMSR Clinic Audit (جاهز أوفلاين)');
+</script></body></html>
